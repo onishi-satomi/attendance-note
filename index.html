@@ -132,7 +132,7 @@ async function createMonthlyPDF(){
   button.textContent='PDFを作成しています…';
   status.textContent='';
   const report=document.createElement('div');
-  report.style.cssText='position:fixed;left:-10000px;top:0;width:794px;padding:36px;background:#fff;color:#30332f;font-family:-apple-system,BlinkMacSystemFont,"Yu Gothic",sans-serif;';
+  report.style.cssText='position:fixed;left:0;top:0;width:794px;padding:36px;background:#fff;color:#30332f;font-family:-apple-system,BlinkMacSystemFont,"Yu Gothic",sans-serif;z-index:2147483647;pointer-events:none;';
   const title=document.createElement('h1');
   title.textContent='勤務報告書';
   title.style.cssText='font-size:26px;margin:0 0 8px;';
