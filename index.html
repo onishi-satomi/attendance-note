@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#f7f6f1">
 <title>出勤ノート</title>
 <link rel="manifest" href="manifest.webmanifest">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
 :root{--bg:#f7f6f1;--paper:#fff;--ink:#30332f;--muted:#777c75;--line:#e6e5de;--blue:#3f78bd;--orange:#d88a42;--green:#56865d;--danger:#b94d43}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif}
@@ -55,7 +56,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px 5px;b
  <div class="print-title"><h1>勤務報告書</h1><p id="printMonth"></p></div>
  <h2 class="no-print">月間集計・PDF</h2><div class="panel"><div class="monthbar no-print"><button onclick="shiftSummary(-1)">‹ 前月</button><strong id="summaryMonth"></strong><button onclick="shiftSummary(1)">翌月 ›</button></div>
  <div class="print-table"><table><thead><tr><th>区分</th><th>勤務日数</th><th>勤務時間</th><th>支給額</th></tr></thead><tbody id="summaryRows"></tbody><tfoot id="summaryFoot"></tfoot></table></div>
- <p class="note" id="summaryNote"></p><button class="primary no-print" style="width:100%;margin-top:12px" onclick="window.print()">PDFを作成・印刷</button></div>
+ <p class="note" id="summaryNote"></p><button class="primary no-print" style="width:100%;margin-top:12px" onclick="createMonthlyPDF()">PDFを作成</button><p id="pdfStatus" class="note" aria-live="polite"></p></div>
 </section>
 <section id="settings" class="section"><h2>設定・データ管理</h2>
  <div class="panel"><h2>時給設定</h2><label>工場の時給（円）</label><input id="wageFactory" type="number" min="0"><label>事務の時給（円）</label><input id="wageOffice" type="number" min="0"><button class="primary" onclick="saveWages()">時給を保存</button><p class="note">時給を変更しても、すでに記録した勤務の時給・給与は変わりません。</p></div>
@@ -118,6 +119,78 @@ function importICS(){let file=document.getElementById('icsFile').files[0];if(!fi
 function download(blob,name){let a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
 function backup(){download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'出勤ノート_バックアップ.json')}
 function restore(){let f=document.getElementById('backupFile').files[0];if(!f)return alert('バックアップファイルを選択してください');let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.records)||!x.wages)throw 0;if(!confirm('現在のデータをバックアップ内容で置き換えますか？'))return;data=x;save();alert('復元しました')}catch(e){alert('バックアップファイルを読み込めませんでした')}};r.readAsText(f)}
+
+async function createMonthlyPDF(){
+  const button=document.querySelector('#summary button.primary');
+  const status=document.getElementById('pdfStatus');
+  if(!window.html2pdf){
+    status.textContent='PDF作成機能を読み込めませんでした。インターネット接続を確認して、もう一度お試しください。';
+    return;
+  }
+  const oldText=button.textContent;
+  button.disabled=true;
+  button.textContent='PDFを作成しています…';
+  status.textContent='';
+  const report=document.createElement('div');
+  report.style.cssText='position:fixed;left:-10000px;top:0;width:794px;padding:36px;background:#fff;color:#30332f;font-family:-apple-system,BlinkMacSystemFont,"Yu Gothic",sans-serif;';
+  const title=document.createElement('h1');
+  title.textContent='勤務報告書';
+  title.style.cssText='font-size:26px;margin:0 0 8px;';
+  const month=document.createElement('p');
+  month.textContent=document.getElementById('summaryMonth').textContent;
+  month.style.cssText='font-size:16px;margin:0 0 28px;';
+  const table=document.querySelector('#summary .print-table table').cloneNode(true);
+  table.style.cssText='width:100%;border-collapse:collapse;font-size:16px;';
+  table.querySelectorAll('th,td').forEach(cell=>{
+    cell.style.cssText='border:1px solid #bbb;padding:14px 10px;text-align:right;';
+  });
+  table.querySelectorAll('th:first-child,td:first-child').forEach(cell=>cell.style.textAlign='left');
+  const note=document.createElement('p');
+  note.textContent=document.getElementById('summaryNote').textContent;
+  note.style.cssText='font-size:12px;margin-top:24px;';
+  report.append(title,month,table,note);
+  document.body.appendChild(report);
+  try{
+    const filename='勤務報告書_'+document.getElementById('summaryMonth').textContent.replace(/[年月]/g,'_').replace(/日/g,'')+'.pdf';
+    const blob=await html2pdf().set({
+      margin:10,
+      filename,
+      image:{type:'jpeg',quality:0.98},
+      html2canvas:{scale:2,backgroundColor:'#ffffff',useCORS:true},
+      jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}
+    }).from(report).outputPdf('blob');
+    const file=new File([blob],filename,{type:'application/pdf'});
+    const url=URL.createObjectURL(blob);
+    status.textContent='PDFを作成しました。下のリンクから開けます。';
+    let link=document.getElementById('createdPdfLink');
+    if(!link){
+      link=document.createElement('a');
+      link.id='createdPdfLink';
+      link.className='secondary';
+      link.style.cssText='display:block;text-align:center;margin-top:10px;padding:12px;border:1px solid #e6e5de;border-radius:9px;background:#fff;color:#30332f;text-decoration:none;';
+      status.insertAdjacentElement('afterend',link);
+    }
+    link.href=url;
+    link.download=filename;
+    link.target='_blank';
+    link.rel='noopener';
+    link.textContent='作成したPDFを開く';
+    if(navigator.canShare && navigator.canShare({files:[file]}) && navigator.share){
+      try{
+        await navigator.share({files:[file],title:'勤務報告書'});
+      }catch(e){
+        if(e.name!=='AbortError') status.textContent='PDFは作成済みです。下のリンクから開いてください。';
+      }
+    }
+  }catch(e){
+    status.textContent='PDFを作成できませんでした。通信環境を確認して、もう一度お試しください。';
+  }finally{
+    report.remove();
+    button.disabled=false;
+    button.textContent=oldText;
+  }
+}
+
 function renderAll(){renderHome();renderCalendar();renderHistory();renderSummary();document.getElementById('wageFactory').value=data.wages.factory;document.getElementById('wageOffice').value=data.wages.office}
 function init(){document.getElementById('icsMonth').value=isoDate(new Date()).slice(0,7);renderAll()}
 init();
