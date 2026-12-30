@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px 5px;b
 </style>
 </head>
 <body>
-<header><div><h1>出勤ノート</h1><div class="sub">勤務時間を、気軽に記録。</div></div><div class="sub" id="todayLabel"></div></header>
+<header><div><h1>出勤ノート</h1><div class="sub">勤務時間を、気軽に記録。・修正版2</div></div><div class="sub" id="todayLabel"></div></header>
 <main>
 <section id="home" class="section active">
  <div class="panel">
@@ -87,6 +87,7 @@ const KEY='attendanceNoteV1';
 let data=JSON.parse(localStorage.getItem(KEY)||'null')||{records:[],wages:{factory:1200,office:1100}};
 let selectedJob='factory', calDate=new Date(), historyDate=new Date(), summaryDate=new Date(), selectedDate=isoDate(new Date());
 let activeId=null;
+let lastPdfFile=null;
 function isoDate(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function save(){localStorage.setItem(KEY,JSON.stringify(data));renderAll()}
 function yen(n){return '¥'+Math.round(n).toLocaleString('ja-JP')}
@@ -251,6 +252,25 @@ function drawMonthlyReportCanvas(monthText,rows){
   return canvas;
 }
 
+
+async function shareCreatedPDF(){
+  const status=document.getElementById('pdfStatus');
+  if(!lastPdfFile){
+    status.textContent='先に「PDFを作成」を押してください。';
+    return;
+  }
+  if(navigator.canShare && navigator.canShare({files:[lastPdfFile]}) && navigator.share){
+    try{
+      await navigator.share({files:[lastPdfFile],title:'勤務報告書'});
+    }catch(e){
+      if(e.name!=='AbortError') status.textContent='共有できませんでした。下の「作成したPDFを開く」から保存してください。';
+    }
+    return;
+  }
+  const link=document.getElementById('createdPdfLink');
+  if(link) link.click();
+}
+
 async function createMonthlyPDF(){
   const button=document.querySelector('#summary button.primary');
   const status=document.getElementById('pdfStatus');
@@ -282,13 +302,26 @@ async function createMonthlyPDF(){
     const file=new File([blob],filename,{type:'application/pdf'});
     const url=URL.createObjectURL(blob);
 
+    lastPdfFile=file;
+
+    let shareButton=document.getElementById('sharePdfButton');
+    if(!shareButton){
+      shareButton=document.createElement('button');
+      shareButton.id='sharePdfButton';
+      shareButton.className='primary no-print';
+      shareButton.style.cssText='display:block;width:100%;margin-top:10px;';
+      shareButton.textContent='PDFを共有・保存する';
+      shareButton.onclick=shareCreatedPDF;
+      status.insertAdjacentElement('afterend',shareButton);
+    }
+
     let link=document.getElementById('createdPdfLink');
     if(!link){
       link=document.createElement('a');
       link.id='createdPdfLink';
       link.className='secondary no-print';
       link.style.cssText='display:block;text-align:center;margin-top:10px;padding:12px;border:1px solid #e6e5de;border-radius:9px;background:#fff;color:#30332f;text-decoration:none;';
-      status.insertAdjacentElement('afterend',link);
+      shareButton.insertAdjacentElement('afterend',link);
     }else if(link.href.startsWith('blob:')){
       URL.revokeObjectURL(link.href);
     }
@@ -297,15 +330,19 @@ async function createMonthlyPDF(){
     link.target='_blank';
     link.rel='noopener';
     link.textContent='作成したPDFを開く';
-    status.textContent='PDFを作成しました。下のリンクから開けます。';
 
-    if(navigator.canShare && navigator.canShare({files:[file]}) && navigator.share){
-      try{
-        await navigator.share({files:[file],title:'勤務報告書'});
-      }catch(e){
-        if(e.name!=='AbortError') status.textContent='PDFは作成済みです。下のリンクから開いてください。';
-      }
+    let preview=document.getElementById('pdfPreview');
+    if(!preview){
+      preview=document.createElement('img');
+      preview.id='pdfPreview';
+      preview.className='no-print';
+      preview.alt='勤務報告書のプレビュー';
+      preview.style.cssText='display:block;width:100%;height:auto;margin-top:12px;border:1px solid #e6e5de;border-radius:9px;background:#fff;';
+      link.insertAdjacentElement('afterend',preview);
     }
+    preview.src=canvas.toDataURL('image/jpeg',0.85);
+
+    status.textContent='PDFを作成しました。下にプレビューを表示しています。iPhoneでは「PDFを共有・保存する」から保存・印刷してください。';
   }catch(e){
     console.error(e);
     status.textContent='PDFを作成できませんでした。もう一度お試しください。';
