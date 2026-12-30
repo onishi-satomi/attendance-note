@@ -24,7 +24,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;backdrop-filter:
 input,select{font:inherit;border:1px solid var(--line);border-radius:9px;padding:10px;background:#fff;color:var(--ink);width:100%;margin:5px 0 10px}label{font-size:12px;color:var(--muted)}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.formbuttons{display:flex;gap:8px}.formbuttons button{flex:1}.primary{background:var(--ink);color:white;border:0;border-radius:9px;padding:11px 14px}.danger{background:#fff;color:var(--danger);border:1px solid #e8c7c3;border-radius:9px;padding:11px 14px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px 5px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}tfoot{font-weight:700}
 .note{font-size:12px;color:var(--muted);line-height:1.6}.empty{text-align:center;color:var(--muted);padding:25px 5px;font-size:13px}
-@media print{body{background:white}.no-print,header,nav{display:none!important}main{max-width:none;padding:0}.section{display:none!important}#summary{display:block!important}.panel{box-shadow:none;border:0;padding:0}.print-title{display:block!important}.print-table{margin-top:20px}}
+@page{size:A4;margin:15mm}@media print{html,body{height:auto!important;background:white}.no-print,header,nav,#editor{display:none!important}main{max-width:none;padding:0}.section{display:none!important}#summary{display:block!important;visibility:visible!important}#summary .panel{display:block!important;box-shadow:none;border:0;padding:0}.print-title{display:block!important}.print-table{margin-top:20px}table{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .print-title{display:none}
 </style>
 </head>
@@ -56,7 +56,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px 5px;b
  <div class="print-title"><h1>勤務報告書</h1><p id="printMonth"></p></div>
  <h2 class="no-print">月間集計・PDF</h2><div class="panel"><div class="monthbar no-print"><button onclick="shiftSummary(-1)">‹ 前月</button><strong id="summaryMonth"></strong><button onclick="shiftSummary(1)">翌月 ›</button></div>
  <div class="print-table"><table><thead><tr><th>区分</th><th>勤務日数</th><th>勤務時間</th><th>支給額</th></tr></thead><tbody id="summaryRows"></tbody><tfoot id="summaryFoot"></tfoot></table></div>
- <p class="note" id="summaryNote"></p><button class="primary no-print" style="width:100%;margin-top:12px" onclick="createMonthlyPDF()">PDFを作成</button><p id="pdfStatus" class="note" aria-live="polite"></p></div>
+ <p class="note" id="summaryNote"></p><button class="primary no-print" style="width:100%;margin-top:12px" onclick="createMonthlyPDF()">PDFを作成</button><button class="secondary no-print" style="width:100%;margin-top:8px" onclick="window.print()">印刷する</button><p id="pdfStatus" class="note no-print" aria-live="polite"></p></div>
 </section>
 <section id="settings" class="section"><h2>設定・データ管理</h2>
  <div class="panel"><h2>時給設定</h2><label>工場の時給（円）</label><input id="wageFactory" type="number" min="0"><label>事務の時給（円）</label><input id="wageOffice" type="number" min="0"><button class="primary" onclick="saveWages()">時給を保存</button><p class="note">時給を変更しても、すでに記録した勤務の時給・給与は変わりません。</p></div>
@@ -121,6 +121,136 @@ function backup(){download(new Blob([JSON.stringify(data,null,2)],{type:'applica
 function restore(){let f=document.getElementById('backupFile').files[0];if(!f)return alert('バックアップファイルを選択してください');let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.records)||!x.wages)throw 0;if(!confirm('現在のデータをバックアップ内容で置き換えますか？'))return;data=x;save();alert('復元しました')}catch(e){alert('バックアップファイルを読み込めませんでした')}};r.readAsText(f)}
 
 
+function buildPdfFromJpeg(jpegBytes,width,height){
+  const encoder=new TextEncoder();
+  const chunks=[];
+  const offsets=[0];
+  let length=0;
+  const push=(chunk)=>{
+    const bytes=typeof chunk==='string'?encoder.encode(chunk):chunk;
+    chunks.push(bytes);
+    length+=bytes.length;
+  };
+  const beginObject=(number)=>{
+    offsets[number]=length;
+    push(`${number} 0 obj\n`);
+  };
+
+  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+
+  beginObject(1);
+  push('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+  beginObject(2);
+  push('<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+  beginObject(3);
+  push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n');
+
+  beginObject(4);
+  push(`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`);
+  push(jpegBytes);
+  push('\nendstream\nendobj\n');
+
+  const content='q\n595.28 0 0 841.89 0 0 cm\n/Im1 Do\nQ\n';
+  beginObject(5);
+  push(`<< /Length ${encoder.encode(content).length} >>\nstream\n${content}endstream\nendobj\n`);
+
+  const xrefOffset=length;
+  push('xref\n0 6\n0000000000 65535 f \n');
+  for(let i=1;i<=5;i++){
+    push(`${String(offsets[i]).padStart(10,'0')} 00000 n \n`);
+  }
+  push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+
+  const pdf=new Uint8Array(length);
+  let position=0;
+  for(const chunk of chunks){
+    pdf.set(chunk,position);
+    position+=chunk.length;
+  }
+  return pdf;
+}
+
+function canvasToJpegBlob(canvas){
+  return new Promise((resolve,reject)=>{
+    if(canvas.toBlob){
+      canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('画像を作成できませんでした')),'image/jpeg',0.92);
+      return;
+    }
+    try{
+      const dataUrl=canvas.toDataURL('image/jpeg',0.92);
+      const binary=atob(dataUrl.split(',')[1]);
+      const bytes=new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
+      resolve(new Blob([bytes],{type:'image/jpeg'}));
+    }catch(e){
+      reject(e);
+    }
+  });
+}
+
+function drawMonthlyReportCanvas(monthText,rows){
+  const canvas=document.createElement('canvas');
+  canvas.width=1240;
+  canvas.height=1754;
+  const ctx=canvas.getContext('2d');
+  if(!ctx) throw new Error('描画機能を利用できません');
+
+  const fontFamily='-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif';
+  ctx.fillStyle='#ffffff';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#222222';
+  ctx.textBaseline='alphabetic';
+
+  ctx.font=`700 64px ${fontFamily}`;
+  ctx.textAlign='left';
+  ctx.fillText('勤務報告書',110,150);
+
+  ctx.font=`400 42px ${fontFamily}`;
+  ctx.fillText(monthText,110,225);
+
+  const x=[110,360,610,860,1130];
+  const top=290;
+  const rowHeight=105;
+
+  for(let r=0;r<rows.length;r++){
+    const y=top+r*rowHeight;
+    ctx.fillStyle=r===0?'#f2f2ee':(r===rows.length-1?'#fafaf7':'#ffffff');
+    ctx.fillRect(x[0],y,x[4]-x[0],rowHeight);
+    ctx.strokeStyle='#aaaaaa';
+    ctx.lineWidth=2;
+    ctx.strokeRect(x[0],y,x[4]-x[0],rowHeight);
+    for(let c=1;c<x.length-1;c++){
+      ctx.beginPath();
+      ctx.moveTo(x[c],y);
+      ctx.lineTo(x[c],y+rowHeight);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle='#222222';
+    ctx.font=`${r===0||r===rows.length-1?'700':'400'} 38px ${fontFamily}`;
+    for(let c=0;c<4;c++){
+      if(c===0){
+        ctx.textAlign='left';
+        ctx.fillText(String(rows[r][c]),x[c]+24,y+68);
+      }else{
+        ctx.textAlign='right';
+        ctx.fillText(String(rows[r][c]),x[c+1]-24,y+68);
+      }
+    }
+  }
+
+  ctx.fillStyle='#5a5a5a';
+  ctx.font=`400 30px ${fontFamily}`;
+  ctx.textAlign='left';
+  const noteY=top+rows.length*rowHeight+80;
+  ctx.fillText('勤務時間は休憩時間を差し引いて集計しています。',110,noteY);
+  ctx.fillText('給与は各勤務記録に保存された時給をもとに計算しています。',110,noteY+48);
+
+  return canvas;
+}
+
 async function createMonthlyPDF(){
   const button=document.querySelector('#summary button.primary');
   const status=document.getElementById('pdfStatus');
@@ -130,33 +260,6 @@ async function createMonthlyPDF(){
   status.textContent='';
 
   try{
-    const loadScript=(src)=>new Promise((resolve,reject)=>{
-      if(document.querySelector('script[data-pdf-lib]')) return resolve();
-      const s=document.createElement('script');
-      s.src=src;
-      s.dataset.pdfLib='1';
-      s.onload=resolve;
-      s.onerror=()=>reject(new Error('PDF作成ライブラリを読み込めませんでした'));
-      document.head.appendChild(s);
-    });
-
-    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js');
-    const JsPDF=window.jspdf && window.jspdf.jsPDF;
-    if(!JsPDF) throw new Error('PDF作成機能を利用できません');
-
-    status.textContent='日本語フォントを読み込んでいます…';
-    const fontUrl='https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf';
-    const fontResponse=await fetch(fontUrl);
-    if(!fontResponse.ok) throw new Error('日本語フォントを読み込めませんでした');
-    const fontBuffer=await fontResponse.arrayBuffer();
-    const bytes=new Uint8Array(fontBuffer);
-    let binary='';
-    const chunkSize=0x8000;
-    for(let i=0;i<bytes.length;i+=chunkSize){
-      binary+=String.fromCharCode.apply(null,bytes.subarray(i,i+chunkSize));
-    }
-    const fontBase64=btoa(binary);
-
     const rs=recordsForMonth(summaryDate);
     const f=stats(rs,'factory');
     const a=stats(rs,'office');
@@ -164,58 +267,30 @@ async function createMonthlyPDF(){
     const totalDays=new Set(rs.filter(r=>r.start&&r.end).map(r=>r.date)).size;
     const monthText=`${summaryDate.getFullYear()}年${summaryDate.getMonth()+1}月`;
     const filename=`勤務報告書_${summaryDate.getFullYear()}_${String(summaryDate.getMonth()+1).padStart(2,'0')}.pdf`;
-
-    const doc=new JsPDF({orientation:'portrait',unit:'mm',format:'a4'});
-    doc.addFileToVFS('NotoSansJP.ttf',fontBase64);
-    doc.addFont('NotoSansJP.ttf','NotoSansJP','normal');
-    doc.setFont('NotoSansJP','normal');
-
-    const pageWidth=210;
-    const left=18;
-    const right=192;
-    doc.setFontSize(19);
-    doc.text('勤務報告書',left,25);
-    doc.setFontSize(12);
-    doc.text(monthText,left,35);
-
-    const x=[left,62,99,145,right];
-    const top=49;
-    const rowH=15;
     const rows=[
       ['区分','勤務日数','勤務時間','支給額'],
       ['工場',`${f.days}日`,fmtMin(f.m),yen(f.pay)],
       ['事務',`${a.days}日`,fmtMin(a.m),yen(a.pay)],
       ['合計',`${totalDays}日`,fmtMin(totalMinutes),yen(f.pay+a.pay)]
     ];
-    doc.setDrawColor(170,170,170);
-    doc.setLineWidth(0.25);
-    for(let r=0;r<rows.length;r++){
-      const y=top+r*rowH;
-      doc.setFillColor(r===0?242:255,r===0?242:255,r===0?238:255);
-      doc.rect(left,y,right-left,rowH,'FD');
-      for(let c=1;c<x.length-1;c++) doc.line(x[c],y,x[c],y+rowH);
-      doc.setFontSize(r===0?10:11);
-      for(let c=0;c<4;c++){
-        const tx=c===0?x[c]+4:x[c+1]-4;
-        doc.text(String(rows[r][c]),tx,y+9.5,{align:c===0?'left':'right'});
-      }
-    }
-    doc.setFontSize(9);
-    doc.setTextColor(90,90,90);
-    doc.text('勤務時間は休憩時間を差し引いて集計しています。',left,top+rows.length*rowH+14);
-    doc.text('給与は各勤務記録に保存された時給をもとに計算しています。',left,top+rows.length*rowH+21);
-    doc.setTextColor(0,0,0);
 
-    const blob=doc.output('blob');
+    const canvas=drawMonthlyReportCanvas(monthText,rows);
+    const jpegBlob=await canvasToJpegBlob(canvas);
+    const jpegBytes=new Uint8Array(await jpegBlob.arrayBuffer());
+    const pdfBytes=buildPdfFromJpeg(jpegBytes,canvas.width,canvas.height);
+    const blob=new Blob([pdfBytes],{type:'application/pdf'});
     const file=new File([blob],filename,{type:'application/pdf'});
     const url=URL.createObjectURL(blob);
+
     let link=document.getElementById('createdPdfLink');
     if(!link){
       link=document.createElement('a');
       link.id='createdPdfLink';
-      link.className='secondary';
+      link.className='secondary no-print';
       link.style.cssText='display:block;text-align:center;margin-top:10px;padding:12px;border:1px solid #e6e5de;border-radius:9px;background:#fff;color:#30332f;text-decoration:none;';
       status.insertAdjacentElement('afterend',link);
+    }else if(link.href.startsWith('blob:')){
+      URL.revokeObjectURL(link.href);
     }
     link.href=url;
     link.download=filename;
@@ -233,7 +308,7 @@ async function createMonthlyPDF(){
     }
   }catch(e){
     console.error(e);
-    status.textContent='PDFを作成できませんでした。インターネット接続を確認して、もう一度お試しください。';
+    status.textContent='PDFを作成できませんでした。もう一度お試しください。';
   }finally{
     button.disabled=false;
     button.textContent=oldText;
@@ -243,6 +318,6 @@ async function createMonthlyPDF(){
 function renderAll(){renderHome();renderCalendar();renderHistory();renderSummary();document.getElementById('wageFactory').value=data.wages.factory;document.getElementById('wageOffice').value=data.wages.office}
 function init(){document.getElementById('icsMonth').value=isoDate(new Date()).slice(0,7);renderAll()}
 init();
-if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').then(reg=>reg.update()).catch(()=>{});
 </script>
 </body></html>
