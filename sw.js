@@ -1,6 +1,6 @@
-const CACHE="attendance-note-v5";
+const CACHE="attendance-note-v6";
 
-const ASSETS=["./","./index.html","./manifest.webmanifest","./icon.svg"];
+const ASSETS=["./","./index.html","./manifest.webmanifest","./icon.svg","./icon-192.png","./icon-512.png","./apple-touch-icon.png"];
 
 self.addEventListener("install",e=>
   e.waitUntil(
