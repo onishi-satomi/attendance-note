@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px 5px;b
 </style>
 </head>
 <body>
-<header><div><h1>出勤ノート</h1><div class="sub">勤務時間を、気軽に記録。・修正版2</div></div><div class="sub" id="todayLabel"></div></header>
+<header><div><h1>出勤ノート</h1><div class="sub">勤務時間を、気軽に記録。・修正版3</div></div><div class="sub" id="todayLabel"></div></header>
 <main>
 <section id="home" class="section active">
  <div class="panel">
@@ -56,7 +56,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px 5px;b
  <div class="print-title"><h1>勤務報告書</h1><p id="printMonth"></p></div>
  <h2 class="no-print">月間集計・PDF</h2><div class="panel"><div class="monthbar no-print"><button onclick="shiftSummary(-1)">‹ 前月</button><strong id="summaryMonth"></strong><button onclick="shiftSummary(1)">翌月 ›</button></div>
  <div class="print-table"><table><thead><tr><th>区分</th><th>勤務日数</th><th>勤務時間</th><th>支給額</th></tr></thead><tbody id="summaryRows"></tbody><tfoot id="summaryFoot"></tfoot></table></div>
- <p class="note" id="summaryNote"></p><button class="primary no-print" style="width:100%;margin-top:12px" onclick="createMonthlyPDF()">PDFを作成</button><button class="secondary no-print" style="width:100%;margin-top:8px" onclick="window.print()">印刷する</button><p id="pdfStatus" class="note no-print" aria-live="polite"></p></div>
+ <p class="note" id="summaryNote"></p><button class="primary no-print" style="width:100%;margin-top:12px" onclick="createMonthlyPDF()">PDFを作成</button><p id="pdfStatus" class="note no-print" aria-live="polite"></p></div>
 </section>
 <section id="settings" class="section"><h2>設定・データ管理</h2>
  <div class="panel"><h2>時給設定</h2><label>工場の時給（円）</label><input id="wageFactory" type="number" min="0"><label>事務の時給（円）</label><input id="wageOffice" type="number" min="0"><button class="primary" onclick="saveWages()">時給を保存</button><p class="note">時給を変更しても、すでに記録した勤務の時給・給与は変わりません。</p></div>

@@ -1,4 +1,4 @@
-const CACHE="attendance-note-v4";
+const CACHE="attendance-note-v5";
 
 const ASSETS=["./","./index.html","./manifest.webmanifest","./icon.svg"];
 
